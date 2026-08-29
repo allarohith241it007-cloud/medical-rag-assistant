@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Medical RAG Assistant</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f7f8;
+            color: #222;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 1000px;
+            margin: 40px auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #167d72;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+        }
+
+        textarea {
+            width: 100%;
+            height: 140px;
+            padding: 15px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            resize: vertical;
+        }
+
+        button {
+            margin-top: 15px;
+            padding: 13px 25px;
+            background: #55b9ae;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #429f95;
+        }
+
+        button:disabled {
+            background: #aaa;
+            cursor: not-allowed;
+        }
+
+        h2 {
+            color: #167d72;
+        }
+
+        #answer {
+            background: #f7fbfa;
+            border-left: 5px solid #55b9ae;
+            padding: 18px;
+            border-radius: 6px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+
+        .source {
+            background: #fafafa;
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin: 12px 0;
+            border-radius: 8px;
+        }
+
+        .source-title {
+            font-weight: bold;
+            color: #167d72;
+            margin-bottom: 8px;
+        }
+
+        .source-text {
+            line-height: 1.5;
+            white-space: pre-wrap;
+        }
+
+        .loading {
+            color: #777;
+            font-style: italic;
+        }
+
+        .error {
+            color: #c62828;
+            background: #ffebee;
+            padding: 12px;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🩺 Medical RAG Assistant</h1>
+
+    <!-- Question Section -->
+    <div class="card">
+
+        <h2>Ask a Medical Question</h2>
+
+        <textarea
+            id="question"
+            placeholder="Type your medical question here..."
+        ></textarea>
+
+        <button id="askButton" onclick="askQuestion()">
+            Ask Medical Assistant
+        </button>
+
+    </div>
+
+
+    <!-- AI Answer -->
+    <div class="card">
+
+        <h2>🤖 AI Answer</h2>
+
+        <div id="answer">
+            Ask a question to get an answer.
+        </div>
+
+    </div>
+
+
+    <!-- Retrieved Information -->
+    <div class="card">
+
+        <h2>📚 Retrieved Information</h2>
+
+        <div id="sources">
+            <p>No information retrieved yet.</p>
+        </div>
+
+    </div>
+
+</div>
+
+
+<script>
+
+async function askQuestion() {
+
+    const questionInput = document.getElementById("question");
+    const askButton = document.getElementById("askButton");
+    const answerDiv = document.getElementById("answer");
+    const sourcesDiv = document.getElementById("sources");
+
+    const question = questionInput.value.trim();
+
+    // Check empty question
+    if (!question) {
+        alert("Please enter a question.");
+        return;
+    }
+
+    // Loading state
+    askButton.disabled = true;
+    askButton.innerText = "Thinking...";
+
+    answerDiv.innerHTML = '<p class="loading">Generating answer...</p>';
+
+    sourcesDiv.innerHTML = '<p class="loading">Retrieving relevant information...</p>';
+
+
+    try {
+
+        // Send question to Flask backend
+        const response = await fetch("http://127.0.0.1:5000/ask", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                question: question
+            })
+
+        });
+
+
+        // Check server response
+        if (!response.ok) {
+            throw new Error(
+                "Server error: " + response.status
+            );
+        }
+
+
+        // Convert response to JSON
+        const data = await response.json();
+
+
+        // ==========================
+        // DISPLAY AI ANSWER
+        // ==========================
+
+        if (data.answer) {
+
+            answerDiv.textContent = data.answer;
+
+        } else {
+
+            answerDiv.textContent =
+                "No answer was generated.";
+
+        }
+
+
+        // ==========================
+        // DISPLAY SOURCES
+        // ==========================
+
+        sourcesDiv.innerHTML = "";
+
+
+        if (data.sources && data.sources.length > 0) {
+
+            data.sources.forEach((source, index) => {
+
+                const sourceDiv = document.createElement("div");
+
+                sourceDiv.className = "source";
+
+
+                const title = document.createElement("div");
+
+                title.className = "source-title";
+
+                title.textContent =
+                    "Source " + (index + 1);
+
+
+                const text = document.createElement("div");
+
+                text.className = "source-text";
+
+
+                /*
+                 IMPORTANT FIX:
+
+                 Do NOT do:
+
+                 ${source}
+
+                 because source is an object.
+
+                 Instead we check the actual text fields.
+                */
+
+                let sourceText = "";
+
+
+                if (typeof source === "string") {
+
+                    sourceText = source;
+
+                }
+
+                else if (source.text) {
+
+                    sourceText = source.text;
+
+                }
+
+                else if (source.content) {
+
+                    sourceText = source.content;
+
+                }
+
+                else if (source.page_content) {
+
+                    sourceText = source.page_content;
+
+                }
+
+                else {
+
+                    // Last option: show the object properly
+                    sourceText =
+                        JSON.stringify(source, null, 2);
+
+                }
+
+
+                text.textContent = sourceText;
+
+
+                sourceDiv.appendChild(title);
+
+                sourceDiv.appendChild(text);
+
+                sourcesDiv.appendChild(sourceDiv);
+
+            });
+
+        }
+
+        else {
+
+            sourcesDiv.innerHTML =
+                "<p>No relevant information found.</p>";
+
+        }
+
+    }
+
+
+    catch (error) {
+
+        console.error(error);
+
+
+        answerDiv.innerHTML =
+            '<div class="error">' +
+            "Unable to connect to the backend. " +
+            "Make sure your Flask server is running." +
+            "</div>";
+
+
+        sourcesDiv.innerHTML =
+            '<div class="error">' +
+            error.message +
+            "</div>";
+
+    }
+
+
+    finally {
+
+        askButton.disabled = false;
+
+        askButton.innerText =
+            "Ask Medical Assistant";
+
+    }
+
+}
+
+</script>
+
+</body>
+</html>
